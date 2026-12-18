@@ -97,6 +97,20 @@ def save_role(root, value):
     save(path,value+"\n")
 
 
+def sync_app(app):
+    # Receive merged work before a Step is selected. Only a clean main moves, and only forward.
+    def run_git(*args):
+        return sp.run(["git",*args],cwd=app,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL,
+                      timeout=20,env=dict(os.environ,GIT_TERMINAL_PROMPT="0")).returncode==0
+    try:
+        if git(app,"branch","--show-current")!="main" or git(app,"status","--porcelain"):
+            return
+        if run_git("fetch","--quiet","origin","main"):
+            run_git("merge","--ff-only","--quiet","origin/main")
+    except (OSError,sp.SubprocessError):
+        pass  # Offline or no access. Continue with the local state.
+
+
 def hook(root, pack, payload):
     app=root/"edupulse-app"
     role=root/".edupulse-role"
@@ -115,6 +129,8 @@ def hook(root, pack, payload):
         return {}
     if submit and prompt=="초기 설정":
         return reply("준비됐어요. ‘작업 시작’이라고 말해 주세요.")
+    if submit and re.sub(r"\s+","",prompt).strip(".!。") in ("작업시작","시작","계속","이어서","알아서해줘"):
+        sync_app(app)
     sys.path.insert(0,str(pack/"tools"))
     import junior
     result=junior.dispatch(payload,app)
